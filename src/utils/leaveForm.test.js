@@ -152,3 +152,31 @@ test('a submitted leave\'s form carries the stamp; a draft\'s does not', async (
   const draft = await textOf(await fillLeaveForm(template, { ...leave, status: 'Draft' }, { name: 'Juan Dela Cruz' }));
   assert.equal(draft.includes(hex('RECEIVED')), false);
 });
+
+test('an "Others" reason goes on 6.B\'s Other purpose line, with none of the type\'s boxes checked', async () => {
+  const L = LEAVE_FORM_LAYOUT;
+  const applicant = { name: 'Juan A. Dela Cruz', office: 'DILG Marinduque', role: 'LGOO II' };
+  const leave = { type: 'Leave Request', workingDays: 1, startDate: '2026-12-14', endDate: '2026-12-14', submissionDate: '2026-12-11' };
+  const near = (a, b) => Math.abs(a - b) < 0.01;
+  // A checked 6.B box draws a cross that starts just inside its lower left corner (see `box`).
+  const checked = (content, baseline) => [...content.matchAll(/^(\S+) (\S+) m$/gm)]
+    .some(([, x, y]) => near(Number(x), L.detailBoxX + 1.2) && near(Number(y), baseline + 0.2));
+  // The text written at a spot, from the hex string drawn right after it is positioned there.
+  const textAt = (content, spot) => {
+    const at = [...content.matchAll(/^1 0 0 1 (\S+) (\S+) Tm\n<([0-9A-F]*)> Tj$/gm)].find(([, x, y]) => near(Number(x), spot.x) && near(Number(y), spot.y));
+    return at ? Buffer.from(at[3], 'hex').toString('latin1') : null;
+  };
+  const choiceBoxes = [L.withinPhilippines.y, L.abroad.y, L.inHospital.y, L.outPatient.y, L.study.y];
+
+  for (const leaveType of ['Vacation Leave', 'Special Privilege Leave', 'Sick Leave', 'Study Leave']) {
+    const content = await pageContent(await fillLeaveForm(template, { ...leave, leaveType, detailsType: 'Others', detailsSpecify: 'Attend my child\'s graduation' }, applicant));
+    assert.equal(textAt(content, L.otherPurpose), 'Attend my child\'s graduation', leaveType);
+    assert.equal(choiceBoxes.some(baseline => checked(content, baseline)), false, leaveType);
+  }
+
+  // A place chosen as before still checks its box and goes on its own line.
+  const within = await pageContent(await fillLeaveForm(template, { ...leave, leaveType: 'Vacation Leave', detailsType: 'Within Philippines', detailsSpecify: 'Boac' }, applicant));
+  assert.equal(checked(within, L.withinPhilippines.y), true);
+  assert.equal(textAt(within, L.withinPhilippines), 'Boac');
+  assert.equal(textAt(within, L.otherPurpose), null);
+});

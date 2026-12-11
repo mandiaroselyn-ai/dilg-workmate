@@ -37,6 +37,7 @@ import { matchesAttendanceEmployee } from '../utils/attendanceIdentity';
 import { travelDayCount, travelDurationLabel } from '../utils/travelDuration';
 import { readTravelTime, travelTimeProblem, travelTimeText } from '../utils/travelTime';
 import AttachmentList from './AttachmentList';
+import LateUndertimeNote from './LateUndertimeNote';
 import { YEARLY_LEAVES, WELLNESS_LEAVE, yearlyLeaveLeft, yearlyLeaveProblem } from '../../shared/yearlyLeave';
 import { companionNames, travelOrderCovers } from '../../shared/travelStatus';
 import { apiFetch } from '../utils/api';
@@ -53,6 +54,10 @@ const attachmentBytes = file => Math.round((String(file?.dataUrl || '').split(',
 // Submitted requests that are not decided yet can be withdrawn (matches the server).
 const WITHDRAWABLE_STATUSES = ['Pending', 'Pending Review', 'For Pre-approval', 'For Supervisor', 'Returned'];
 
+// A leave's reason when none of its type's choices in 6.B fit: it goes on CSC Form No. 6's
+// "Other purpose" line (see utils/leaveForm.js).
+const OTHER_PURPOSE = 'Others';
+
 // The calamity leave's name. Drafts saved before it was corrected say "Special Emergency Lease".
 const CALAMITY_LEAVE = 'Special Emergency (Calamity) Leave';
 const leaveTypeOf = draft => (draft.leaveType === 'Special Emergency Lease' ? CALAMITY_LEAVE : draft.leaveType || 'Vacation Leave');
@@ -68,7 +73,9 @@ export default function RequestsView({
   onUpdateOwnRequest,
   // Gets a Travel Order after a report or certificate was attached to it or removed.
   onRequestChange,
-  holidays = []
+  holidays = [],
+  // Attendance records, for the employee's late and undertime this month.
+  attendanceHistory = []
 }) {
   // Configured view state
   const [activeTab2, setActiveTab2] = useState('Leave');
@@ -253,6 +260,11 @@ export default function RequestsView({
         : null;
       if (yearly) {
         setFormErrorMessage(yearly);
+        return;
+      }
+      // An "Others" reason is what 6.B's Other purpose line says, so it has to be written.
+      if (activeTab2 === 'Leave' && detailsType === OTHER_PURPOSE && !detailsSpecify.trim()) {
+        setFormErrorMessage('Write the other purpose of your leave in 6.B.');
         return;
       }
     }
@@ -529,6 +541,11 @@ Reason (optional):`, '');
             </div>
           ))}
         </div>
+        <LateUndertimeNote
+          records={attendanceHistory.filter(record => matchesAttendanceEmployee(record, user))}
+          user={user}
+          today={getManilaDateString()}
+        />
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm text-left">
@@ -948,7 +965,7 @@ Reason (optional):`, '');
                   {leaveType.toLowerCase().includes('vacation') || leaveType.toLowerCase().includes('privilege') ? (
                     <div className="space-y-3">
                       <p className="text-[10px] text-slate-500 font-bold uppercase">Vacation / Privilege Coordinates</p>
-                      <div className="flex gap-4 text-xs font-bold text-slate-650 text-left">
+                      <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-bold text-slate-650 text-left">
                         <label className="flex items-center gap-1.5 cursor-pointer">
                           <input
                             type="radio"
@@ -971,12 +988,23 @@ Reason (optional):`, '');
                           />
                           <span>Abroad (Specify)</span>
                         </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="vacSpec"
+                            value={OTHER_PURPOSE}
+                            checked={detailsType === OTHER_PURPOSE}
+                            onChange={() => { setDetailsType(OTHER_PURPOSE); setDetailsSpecify(''); }}
+                            className="text-[#1e40af] focus:ring-0"
+                          />
+                          <span>Others</span>
+                        </label>
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-slate-400 block uppercase">Specify Spot / Destination info</label>
+                        <label className="text-[9px] font-bold text-slate-400 block uppercase">{detailsType === OTHER_PURPOSE ? 'Other purpose (write the reason)' : 'Specify Spot / Destination info'}</label>
                         <input
                           type="text"
-                          placeholder="e.g., Baguio City or Tokyo, Japan"
+                          placeholder={detailsType === OTHER_PURPOSE ? "e.g., Attend my child's graduation" : 'e.g., Baguio City or Tokyo, Japan'}
                           value={detailsSpecify}
                           onChange={(e) => setDetailsSpecify(e.target.value)}
                           className="w-full text-xs font-semibold rounded-lg border border-slate-200 pl-3 p-2.5 bg-white text-slate-800 focus:outline-[#1e40af]"
@@ -986,7 +1014,7 @@ Reason (optional):`, '');
                   ) : leaveType.toLowerCase().includes('sick') ? (
                     <div className="space-y-3">
                       <p className="text-[10px] text-slate-500 font-bold uppercase">Sick Leave Medical Coordination</p>
-                      <div className="flex gap-4 text-xs font-bold text-slate-650 text-left">
+                      <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-bold text-slate-650 text-left">
                         <label className="flex items-center gap-1.5 cursor-pointer">
                           <input
                             type="radio"
@@ -1009,12 +1037,23 @@ Reason (optional):`, '');
                           />
                           <span>Out Patient</span>
                         </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="sickSpec"
+                            value={OTHER_PURPOSE}
+                            checked={detailsType === OTHER_PURPOSE}
+                            onChange={() => { setDetailsType(OTHER_PURPOSE); setDetailsSpecify(''); }}
+                            className="text-[#1e40af] focus:ring-0"
+                          />
+                          <span>Others</span>
+                        </label>
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-slate-400 block uppercase">Diagnosed Illness / Consultation Details</label>
+                        <label className="text-[9px] font-bold text-slate-400 block uppercase">{detailsType === OTHER_PURPOSE ? 'Other purpose (write the reason)' : 'Diagnosed Illness / Consultation Details'}</label>
                         <input
                           type="text"
-                          placeholder="e.g., Acute Gastroenteritis or Regular Dental Surgery"
+                          placeholder={detailsType === OTHER_PURPOSE ? 'e.g., Annual medical check-up' : 'e.g., Acute Gastroenteritis or Regular Dental Surgery'}
                           value={detailsSpecify}
                           onChange={(e) => setDetailsSpecify(e.target.value)}
                           className="w-full text-xs font-semibold rounded-lg border border-slate-200 pl-3 p-2.5 bg-white text-slate-800 focus:outline-[#1e40af]"
@@ -1036,7 +1075,7 @@ Reason (optional):`, '');
                   ) : leaveType.toLowerCase().includes('study') ? (
                     <div className="space-y-3">
                       <p className="text-[10px] text-slate-500 font-bold uppercase">Study Leave type select</p>
-                      <div className="flex gap-4 text-xs font-bold text-slate-650 text-left">
+                      <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-bold text-slate-650 text-left">
                         <label className="flex items-center gap-1.5 cursor-pointer">
                           <input
                             type="radio"
@@ -1059,7 +1098,30 @@ Reason (optional):`, '');
                           />
                           <span>BAR/Board Review</span>
                         </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="studySpec"
+                            value={OTHER_PURPOSE}
+                            checked={detailsType === OTHER_PURPOSE}
+                            onChange={() => { setDetailsType(OTHER_PURPOSE); setDetailsSpecify(''); }}
+                            className="text-[#1e40af] focus:ring-0"
+                          />
+                          <span>Others</span>
+                        </label>
                       </div>
+                      {detailsType === OTHER_PURPOSE && (
+                        <div className="space-y-1">
+                          <label className="text-[9px] font-bold text-slate-400 block uppercase">Other purpose (write the reason)</label>
+                          <input
+                            type="text"
+                            placeholder="e.g., Thesis defense"
+                            value={detailsSpecify}
+                            onChange={(e) => setDetailsSpecify(e.target.value)}
+                            className="w-full text-xs font-semibold rounded-lg border border-slate-200 pl-3 p-2.5 bg-white text-slate-800 focus:outline-[#1e40af]"
+                          />
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-2">

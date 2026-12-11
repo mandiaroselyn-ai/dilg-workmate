@@ -252,24 +252,28 @@ export async function fillLeaveForm(templateBytes, request = {}, applicant = {},
   Object.entries(L.leaveTypes).forEach(([key, y]) => box(L.leaveTypeBoxX, y, key === typeKey));
   if (!typeKey) write(request.leaveType && request.leaveType !== 'Others' ? request.leaveType : request.detailsSpecify, L.others);
 
-  // 6.B
+  // 6.B. A reason none of the type's choices fit ("Others" in the request form) goes on the
+  // form's "Other purpose" line, and none of the type's boxes is checked.
   const detailsType = String(request.detailsType || '').toLowerCase();
   const details = request.detailsSpecify && request.detailsSpecify !== 'N/A' ? request.detailsSpecify : '';
+  const isOtherPurpose = detailsType === 'others';
   const isVacation = typeKey === 'vacation' || typeKey === 'specialPrivilege';
-  const isAbroad = isVacation && detailsType.includes('abroad');
-  box(L.detailBoxX, L.withinPhilippines.y, isVacation && !isAbroad);
+  const vacationPlace = isVacation && !isOtherPurpose;
+  const isAbroad = vacationPlace && detailsType.includes('abroad');
+  box(L.detailBoxX, L.withinPhilippines.y, vacationPlace && !isAbroad);
   box(L.detailBoxX, L.abroad.y, isAbroad);
-  if (isVacation) writeOnLine(details, isAbroad ? L.abroad : L.withinPhilippines);
-  const inHospital = typeKey === 'sick' && detailsType.includes('hospital');
+  if (vacationPlace) writeOnLine(details, isAbroad ? L.abroad : L.withinPhilippines);
+  const sickKind = typeKey === 'sick' && !isOtherPurpose;
+  const inHospital = sickKind && detailsType.includes('hospital');
   box(L.detailBoxX, L.inHospital.y, inHospital);
-  box(L.detailBoxX, L.outPatient.y, typeKey === 'sick' && !inHospital);
-  if (typeKey === 'sick') writeOnLine(details, inHospital ? L.inHospital : L.outPatient);
+  box(L.detailBoxX, L.outPatient.y, sickKind && !inHospital);
+  if (sickKind) writeOnLine(details, inHospital ? L.inHospital : L.outPatient);
   if (typeKey === 'women') writeOnLine(details, L.womenIllness);
-  if (typeKey === 'study') {
+  if (typeKey === 'study' && !isOtherPurpose) {
     box(L.detailBoxX, L.study.y, true);
     write(detailsType.includes('bar') ? 'BAR/Board Examination Review' : "Completion of Master's Degree", L.study);
   }
-  if (!isVacation && !['sick', 'women', 'study'].includes(typeKey)) write(details || ownLeavePurpose(request.purpose), L.otherPurpose, { font: regular });
+  if (isOtherPurpose || (!isVacation && !['sick', 'women', 'study'].includes(typeKey))) write(details || ownLeavePurpose(request.purpose), L.otherPurpose, { font: regular });
 
   // 6.C
   const days = Number(request.workingDays) || 0;

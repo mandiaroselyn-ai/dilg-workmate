@@ -1802,6 +1802,7 @@ export default function App() {
               onUpdateOwnRequest={handleUpdateOwnRequest}
               onRequestChange={handleRequestChange}
               holidays={myHolidays}
+              attendanceHistory={visibleEmployeeRecords}
             />
           )}
 
